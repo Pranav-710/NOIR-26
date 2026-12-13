@@ -1,40 +1,21 @@
-# NOIR-26 | Team Drishti Rover Software
+# NOIR-26 — Team Drishti
 
-**International Rover Challenge 2026 · ROS 2 Humble · C++ · Python · micro-ROS · OpenVINO**
+ROS 2 workspace for our rover at the International Rover Challenge 2026. The workspace includes manual drive and arm control, sensor integration, camera feeds and cone detection.
 
-A team-developed ROS 2 workspace for rover teleoperation, sensor integration, camera streaming and autonomous navigation experiments. The repository contains competition-era software and hardware-specific launch configurations.
+We used Ubuntu 22.04 and ROS 2 Humble.
 
-## System overview
+## Packages
 
-```mermaid
-flowchart LR
-    J[Game controllers] --> T[ROS 2 teleoperation]
-    G[GPS] --> N[RADO navigation node]
-    I[IMU heading] --> N
-    L[LiDAR scan] --> N
-    C[Camera] --> P[OpenVINO cone detection]
-    P --> N
-    T --> V[Drive and arm command topics]
-    N --> V
-    V --> M[micro-ROS agents]
-    M --> E[ESP32 firmware and actuators]
-    C --> W[Web camera feeds]
-```
-
-The navigation executable is installed separately; the autonomous camera/perception launch does not itself start it. Manual and autonomous publishers must not command the rover simultaneously without arbitration.
-
-## Workspace
-
-| Package | Purpose |
+| Package | Contents |
 | --- | --- |
-| [cpp_pubsub](src/cpp_pubsub) | C++ joystick and RADO navigation nodes |
-| [py_pubsub](src/py_pubsub) | Python camera feeds, web interface and ESP32 reset utilities |
-| [my_launch](src/my_launch) | Task-specific orchestration |
-| [openvino_cone_detection](src/openvino_cone_detection) | Camera-based cone detection with a bundled OpenVINO IR model |
+| [cpp_pubsub](src/cpp_pubsub) | Joystick control and RADO navigation |
+| [py_pubsub](src/py_pubsub) | Camera feeds, web interface and ESP32 reset scripts |
+| [my_launch](src/my_launch) | Launch files for different tasks |
+| [openvino_cone_detection](src/openvino_cone_detection) | Cone detection using a YOLOv8 OpenVINO model |
 
-## Build
+The joystick nodes send drive and arm commands over /cmd_vel1 and /cmd_vel2. The RADO node also takes GPS, IMU heading, LiDAR and cone detections as input. The micro-ROS agents connect the ESP32 boards to ROS 2.
 
-Original environment: Ubuntu 22.04 / ROS 2 Humble. A clean build on another distribution has not been verified.
+## Setup
 
 ```bash
 source /opt/ros/humble/setup.bash
@@ -45,30 +26,59 @@ colcon build --symlink-install
 source install/setup.bash
 ```
 
-Install ROS 2 development tools and initialize rosdep before running these commands. External requirements include the LD19 LiDAR driver, NMEA GPS driver, micro-ROS agent, joystick package, OpenVINO, OpenCV, NumPy and Flask. Confirm Python runtime compatibility and device mappings; rosdep alone may not install all external drivers or Python dependencies.
+Install colcon and initialize rosdep first. Other dependencies include joy, geodesy, geographic_msgs, micro-ROS agent, OpenVINO, OpenCV, NumPy and Flask. The LiDAR and GPS drivers are linked below. Some dependencies and device paths need to be configured separately.
 
-## Task launch reference
+## Launching the tasks
 
-Run commands in separate sourced terminals after reading the [bring-up checklist](docs/bringup.md). Keep the motor power disconnected until command topics, directions and emergency stopping have been verified.
+Run each command in a separate sourced terminal.
 
-| Task | Commands (in separate terminals) |
-| --- | --- |
-| IDMO | `ros2 launch my_launch joy2.launch.py`, `ros2 run cpp_pubsub 2ps4`, `ros2 launch my_launch idmo_launch.launch.py` |
-| ABEX | `ros2 launch my_launch joy2.launch.py`, `ros2 run cpp_pubsub ps4_abex`, `ros2 launch my_launch abex_launch.launch.py` |
-| RADO recon | `ros2 launch my_launch joy2.launch.py`, `ros2 run cpp_pubsub 2ps4`, `ros2 launch my_launch rado_sensors.launch.py`, `ros2 launch my_launch rado_recon.launch.py` |
-| RADO autonomy | `ros2 launch my_launch rado_sensors.launch.py`, `ros2 launch my_launch rado_auto.launch.py`; review and explicitly start `ros2 run cpp_pubsub rado_final` only when ready |
+### IDMO
 
-The ABEX launch contains a historical workspace-relative path to the web application; adapt it to your checkout before running.
+```bash
+ros2 launch my_launch joy2.launch.py
+ros2 run cpp_pubsub 2ps4
+ros2 launch my_launch idmo_launch.launch.py
+```
 
-## Related repositories and drivers
+### ABEX
 
-- [ESP32 / micro-ROS firmware](https://github.com/prakhar-29/Noir_Ino) (use the Humble-compatible micro_ros_arduino library)
-- [Robotic arm URDF and MoveIt configuration](https://github.com/prakhar-29/Robotic_arm_Noir)
-- [LD19 driver](https://github.com/ldrobotSensorTeam/ldlidar_stl_ros2)
-- [NMEA GPS driver](https://github.com/ros-drivers/nmea_navsat_driver/tree/ros2)
+```bash
+ros2 launch my_launch joy2.launch.py
+ros2 run cpp_pubsub ps4_abex
+ros2 launch my_launch abex_launch.launch.py
+```
 
-## Contributors
+The ABEX launch has an old workspace-relative path to the web application that needs to match the checkout.
 
-Team Drishti — [Jival Dhingra](https://github.com/jivalz), [Prakhar Dwivedi](https://github.com/prakhar-29), [Pranav Singh](https://github.com/Pranav-710).
+### RADO — reconnaissance
 
-This is collaborative competition software, not a claim of sole authorship. Package-level licensing metadata varies; verify applicable rights before redistribution.
+```bash
+ros2 launch my_launch joy2.launch.py
+ros2 run cpp_pubsub 2ps4
+ros2 launch my_launch rado_sensors.launch.py
+ros2 launch my_launch rado_recon.launch.py
+```
+
+### RADO — autonomy
+
+```bash
+ros2 launch my_launch rado_sensors.launch.py
+ros2 launch my_launch rado_auto.launch.py
+```
+
+The second launch starts the camera feed and cone detection. The navigation executable is separate: `ros2 run cpp_pubsub rado_final`. Review the sensor inputs before starting it. Do not run manual and autonomous drive publishers together.
+
+The launch files were written for our rover's device mappings. Check them before running on another system. Keep motor power disconnected during initial ROS checks and use an independent power cutoff. See [bring-up notes](docs/bringup.md). Other ROS distributions have not been verified.
+
+## Other repositories
+
+- [ESP32 firmware](https://github.com/prakhar-29/Noir_Ino) — micro_ros_arduino for Humble
+- [Robotic arm URDF and MoveIt](https://github.com/prakhar-29/Robotic_arm_Noir)
+- [LD19 LiDAR driver](https://github.com/ldrobotSensorTeam/ldlidar_stl_ros2)
+- [GPS driver](https://github.com/ros-drivers/nmea_navsat_driver/tree/ros2)
+
+## Team
+
+[Jival Dhingra](https://github.com/jivalz), [Prakhar Dwivedi](https://github.com/prakhar-29), [Pranav Singh](https://github.com/Pranav-710).
+
+Built together as part of Team Drishti. Check the package licensing terms before reusing the code.
